@@ -81,7 +81,8 @@ Options :: struct {
 	// Socket timeout in seconds. 0 passes nothing.
 	socket_timeout:      f64,
 	// Path to a Netscape cookies file. Only the path is handed to `yt-dlp`.
-	// The library never reads or logs the contents.
+	// The library never reads or logs the contents. Note that `yt-dlp` itself
+	// may write the updated cookie jar back to this file.
 	cookies_path:        string,
 	user_agent:          string,
 	// Write a `.info.json` file next to each download.
@@ -97,7 +98,10 @@ Options :: struct {
 Progress_Proc :: #type proc(data: rawptr, event: Progress_Event)
 
 // Receives every line `yt-dlp` prints. `is_stderr` tells the stream.
-// The line is only valid during the call.
+// The line is only valid during the call. Lines longer than
+// `MAX_LINE_LENGTH` are cut. Metadata probes print their whole JSON result as
+// one line, so expect long lines. Lines may hold whatever you passed in, such
+// as URLs, so do not log them where that would be a problem.
 Debug_Proc :: #type proc(data: rawptr, line: string, is_stderr: bool)
 
 /*

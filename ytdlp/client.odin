@@ -317,7 +317,12 @@ make_temp_path :: proc(pattern: string, allocator: runtime.Allocator) -> (path: 
 	cloned, clone_err := strings.clone(name, allocator)
 	if clone_err != nil {
 		// `name` dies with the file handle, so keep a copy for the removal.
-		doomed, _ := strings.clone(name, context.temp_allocator)
+		buf: [1024]u8
+		doomed := ""
+		if len(name) <= len(buf) {
+			copy(buf[:], name)
+			doomed = string(buf[:len(name)])
+		}
 		_ = os.close(file)
 		if len(doomed) > 0 {
 			_ = os.remove(doomed)

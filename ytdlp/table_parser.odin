@@ -15,16 +15,6 @@ They never fail on odd input. Lines they do not understand are skipped.
 @(private)
 BROKEN_SUFFIX :: " (CURRENTLY BROKEN)"
 
-// Splits text into lines and removes a trailing `\r` from each.
-@(private)
-text_lines :: proc(text: string, allocator: runtime.Allocator) -> []string {
-	lines, _ := strings.split_lines(text, allocator)
-	for &line in lines {
-		line = strings.trim_right(line, "\r")
-	}
-	return lines
-}
-
 @(private, require_results)
 add_extractor :: proc(list: ^[dynamic]Extractor, name: string, description: string, broken: bool, allocator: runtime.Allocator) -> mem.Allocator_Error {
 	item: Extractor
@@ -62,7 +52,8 @@ suffix sets `broken`. Release the result with `extractors_destroy`.
 @(require_results)
 parse_extractor_list :: proc(output: string, allocator := context.allocator) -> (result: []Extractor, err: Error) {
 	list := make([dynamic]Extractor, 0, 64, allocator) or_return
-	for line in text_lines(output, context.temp_allocator) {
+	rest := output
+	for line in strings.split_lines_iterator(&rest) {
 		text := strings.trim_space(line)
 		if len(text) == 0 || text[0] == '[' {
 			continue
@@ -87,7 +78,8 @@ with `extractors_destroy`.
 @(require_results)
 parse_extractor_descriptions :: proc(output: string, allocator := context.allocator) -> (result: []Extractor, err: Error) {
 	list := make([dynamic]Extractor, 0, 64, allocator) or_return
-	for line in text_lines(output, context.temp_allocator) {
+	rest := output
+	for line in strings.split_lines_iterator(&rest) {
 		text := strings.trim_space(line)
 		if len(text) == 0 || text[0] == '[' {
 			continue
@@ -163,9 +155,9 @@ add_subtitle_row :: proc(
 		}
 		item.name = cloned
 	}
-	parts := strings.split(formats, ",", context.temp_allocator)
 	count := 0
-	for part in parts {
+	counter := formats
+	for part in strings.split_iterator(&counter, ",") {
 		if len(strings.trim_space(part)) > 0 {
 			count += 1
 		}
@@ -177,7 +169,8 @@ add_subtitle_row :: proc(
 			return .Out_Of_Memory
 		}
 		j := 0
-		for part in parts {
+		filler := formats
+		for part in strings.split_iterator(&filler, ",") {
 			trimmed := strings.trim_space(part)
 			if len(trimmed) == 0 {
 				continue
@@ -229,7 +222,8 @@ parse_subtitle_list :: proc(output: string, allocator := context.allocator) -> (
 	in_table := false
 	fail: mem.Allocator_Error
 
-	for line in text_lines(output, context.temp_allocator) {
+	rest := output
+	for line in strings.split_lines_iterator(&rest) {
 		trimmed_right := strings.trim_right_space(line)
 		if len(trimmed_right) == 0 {
 			in_table = false
@@ -251,9 +245,14 @@ parse_subtitle_list :: proc(output: string, allocator := context.allocator) -> (
 			continue
 		}
 		if strings.has_prefix(trimmed_right, "Language") {
-			lower := strings.to_lower(trimmed_right, context.temp_allocator)
+			lower, lower_err := strings.to_lower(trimmed_right, allocator)
+			if lower_err != nil {
+				fail = lower_err
+				break
+			}
 			name_col = strings.index(lower, "name")
 			formats_col = strings.index(lower, "formats")
+			delete(lower, allocator)
 			in_table = section != .None && formats_col > 0
 			continue
 		}

@@ -240,7 +240,8 @@ parse_languages :: proc(out: ^[]Subtitle_Language, obj: Object, key: string, all
 	if !ok {
 		return nil
 	}
-	keys := make([dynamic]string, 0, len(map_obj), context.temp_allocator)
+	keys := make([dynamic]string, 0, len(map_obj), allocator) or_return
+	defer delete(keys)
 	for lang, value in map_obj {
 		if _, is_arr := value.(json.Array); is_arr {
 			append(&keys, lang)

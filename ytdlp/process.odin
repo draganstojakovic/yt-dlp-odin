@@ -111,12 +111,12 @@ is_path_like :: proc(name: string) -> bool {
 
 // Reports whether `path` names a regular file that can be executed.
 @(private)
-is_executable_file :: proc(path: string) -> bool {
-	info, err := os.stat(path, context.temp_allocator)
+is_executable_file :: proc(path: string, scratch: runtime.Allocator) -> bool {
+	info, err := os.stat(path, scratch)
 	if err != nil {
 		return false
 	}
-	defer os.file_info_delete(info, context.temp_allocator)
+	defer os.file_info_delete(info, scratch)
 	if info.type != .Regular {
 		return false
 	}
@@ -142,47 +142,50 @@ find_executable :: proc(name: string, allocator := context.allocator) -> (path: 
 	if len(name) == 0 || contains_nul(name) {
 		return
 	}
+	// Everything temporary lives in this arena and goes away on return.
+	arena: mem.Dynamic_Arena
+	mem.dynamic_arena_init(&arena, allocator, allocator, 4096)
+	defer mem.dynamic_arena_destroy(&arena)
+	scratch := mem.dynamic_arena_allocator(&arena)
+
+	candidates: [2]string
+	count := 1
+	candidates[0] = name
 	when ODIN_OS == .Windows {
-		has_ext := strings.has_suffix(strings.to_lower(name, context.temp_allocator), ".exe")
-		candidates := [2]string{name, strings.concatenate({name, ".exe"}, context.temp_allocator)}
-		count := 1 if has_ext else 2
-		if !has_ext {
-			candidates = {candidates[1], candidates[0]}
+		lowered := strings.to_lower(name, scratch) or_return
+		if !strings.has_suffix(lowered, ".exe") {
+			candidates[0] = strings.concatenate({name, ".exe"}, scratch) or_return
+			candidates[1] = name
+			count = 2
 		}
-	} else {
-		candidates := [1]string{name}
-		count := 1
 	}
 	if is_path_like(name) {
 		for i in 0 ..< count {
-			if is_executable_file(candidates[i]) {
+			if is_executable_file(candidates[i], scratch) {
 				return strings.clone(candidates[i], allocator), true, nil
 			}
 		}
 		return
 	}
-	value, has_path := os.lookup_env("PATH", context.temp_allocator)
+	value, has_path := os.lookup_env("PATH", scratch)
 	if !has_path || len(value) == 0 {
 		return
 	}
-	dirs, split_err := os.split_path_list(value, context.temp_allocator)
+	dirs, split_err := os.split_path_list(value, scratch)
 	if split_err != nil {
 		return
 	}
 	for dir in dirs {
-		if len(dir) == 0 {
-			continue
-		}
 		dir_clean := strings.trim(dir, "\"")
 		if len(dir_clean) == 0 {
 			continue
 		}
 		for i in 0 ..< count {
-			full, join_err := os.join_path({dir_clean, candidates[i]}, context.temp_allocator)
+			full, join_err := os.join_path({dir_clean, candidates[i]}, scratch)
 			if join_err != nil {
 				continue
 			}
-			if is_executable_file(full) {
+			if is_executable_file(full, scratch) {
 				return strings.clone(full, allocator), true, nil
 			}
 		}
