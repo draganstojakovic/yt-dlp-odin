@@ -95,6 +95,8 @@ Extractor :: struct {
 	name:        string,
 	// Empty unless descriptions were requested.
 	description: string,
+	// True if `yt-dlp` marked the extractor as currently broken.
+	broken:      bool,
 }
 
 /*
