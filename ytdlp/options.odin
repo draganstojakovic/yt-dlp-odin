@@ -112,7 +112,7 @@ Client :: struct {
 	// Optional Python interpreter. If set, it runs `bin_path` (or
 	// `-m yt_dlp` when `bin_path` is empty).
 	python_path:         string,
-	// Replaces the default process runner. Useful for tests.
+	// Replaces the built-in process runner when set. Useful for tests.
 	runner:              Runner_Proc,
 	runner_data:         rawptr,
 	progress_proc:       Progress_Proc,
@@ -139,5 +139,5 @@ Returns a client with safe defaults: look up `yt-dlp` in `PATH`, no timeout.
 */
 @(require_results)
 client_init :: proc() -> Client {
-	return Client{runner = default_runner}
+	return Client{}
 }
