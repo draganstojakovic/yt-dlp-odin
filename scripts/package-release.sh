@@ -55,18 +55,35 @@ rm -f -- "$tar_path" "$zip_path" "$out_dir/SHA256SUMS.txt"
 git -C "$repo_root" archive --format=tar --prefix="$name/" "$ref" -- "${allowlist[@]}" | gzip -n -9 >"$tar_path"
 git -C "$repo_root" archive --format=zip --prefix="$name/" -o "$zip_path" "$ref" -- "${allowlist[@]}"
 
-# Last line of defense: look inside what was just built.
+# Last line of defense: every entry must sit inside the top-level folder and
+# start with one of the allowlisted names. Nothing else may be archived.
 listing="$(tar -tzf "$tar_path")"
-if printf '%s\n' "$listing" | grep -E -i -q '(^|/)(CLAUDE\.md|EXAMPLES|\.git|\.github)(/|$)'; then
-	echo "error: a forbidden path is in the archive" >&2
-	rm -f -- "$tar_path" "$zip_path"
-	exit 1
-fi
-if printf '%s\n' "$listing" | grep -v -E "^$name/" | grep -q .; then
-	echo "error: an entry outside $name/ is in the archive" >&2
-	rm -f -- "$tar_path" "$zip_path"
-	exit 1
-fi
+while IFS= read -r entry; do
+	if [ "$entry" = "$name/" ]; then
+		continue
+	fi
+	case "$entry" in
+	"$name"/*) ;;
+	*)
+		echo "error: entry outside $name/: $entry" >&2
+		rm -f -- "$tar_path" "$zip_path"
+		exit 1
+		;;
+	esac
+	top="${entry#"$name"/}"
+	top="${top%%/*}"
+	allowed=0
+	for item in "${allowlist[@]}"; do
+		if [ "$top" = "$item" ]; then
+			allowed=1
+		fi
+	done
+	if [ "$allowed" -ne 1 ]; then
+		echo "error: entry is not on the allowlist: $entry" >&2
+		rm -f -- "$tar_path" "$zip_path"
+		exit 1
+	fi
+done <<<"$listing"
 
 # Checksums with relative file names.
 cd "$out_dir"
