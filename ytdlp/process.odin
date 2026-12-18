@@ -474,9 +474,14 @@ process_run :: proc(data: rawptr, spec: Run_Spec, allocator: runtime.Allocator) 
 		if wait_err == nil {
 			// Exited. Whatever the child wrote is in the pipes now.
 			exit_code = state.exit_code
-			for !out_pump.eof || !err_pump.eof {
-				more_out, a1 := pump_read(&out_pump, spec, buf, 1 << 20)
-				more_err, a2 := pump_read(&err_pump, spec, buf, 1 << 20)
+			// The pipes hold at most what the child wrote before it exited.
+			// A bound keeps a grandchild that still writes from holding us.
+			for _ in 0 ..< 16 {
+				if out_pump.eof && err_pump.eof {
+					break
+				}
+				more_out, a1 := pump_read(&out_pump, spec, buf, 256)
+				more_err, a2 := pump_read(&err_pump, spec, buf, 256)
 				if a1 != nil || a2 != nil {
 					err = a1 if a1 != nil else a2
 					break

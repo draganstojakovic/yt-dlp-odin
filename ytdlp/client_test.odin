@@ -374,7 +374,7 @@ test_download_collects_files_and_cleans_up :: proc(t: ^testing.T) {
 	testing.expect_value(t, len(s.temp_files), 2)
 	testing.expect(t, no_temp_files_left(&s))
 	testing.expect(t, has_arg(s.argv[:], "--no-simulate"))
-	testing.expect(t, has_arg(s.argv[:], "--paths=/dl"))
+	testing.expect(t, has_arg(s.argv[:], "--paths=home:/dl"))
 }
 
 @(test)
@@ -617,4 +617,55 @@ test_client_flows_survive_allocation_failures :: proc(t: ^testing.T) {
 		testing.expect_value(t, state.live, 0)
 	}
 	testing.expect(t, no_temp_files_left(&s))
+}
+
+@(test)
+test_client_flows_with_explicit_heap_allocator :: proc(t: ^testing.T) {
+	heap := runtime.heap_allocator()
+	s := Script {
+		version_text = "1.2.3\n",
+		metadata     = `{"_type":"playlist","id":"p","entries":[{"id":"a","title":"A","formats":[{"format_id":"1"}]}]}` + "\n",
+		paths        = {"/dl/a.mp4"},
+		info_lines   = {`{"id":"a","title":"A","filepath":"/dl/a.mp4"}`},
+		stderr       = "ERROR: [example] b: Private\nERROR: other\n",
+		extractors   = "A\nB\n",
+		subs         = "[info] Available subtitles for v1:\nLanguage Name    Formats\nen       English vtt, srt\n",
+	}
+	defer script_destroy(&s)
+	client := Client {
+		runner      = script_runner,
+		runner_data = &s,
+	}
+
+	v, v_err := version(&client, heap)
+	testing.expect(t, v_err == nil)
+	delete(v, heap)
+	list, l_err := list_extractors(&client, false, heap)
+	testing.expect(t, l_err == nil)
+	extractors_destroy(list, heap)
+	subs, s_err := list_subtitles(&client, {urls = URLS[:]}, heap)
+	testing.expect(t, s_err == nil)
+	subtitles_destroy(&subs, heap)
+
+	// A failing exit code with partial results still succeeds.
+	s.exit_code = 1
+	c, err := download(&client, {urls = URLS[:], download_path = "/dl"}, heap)
+	testing.expect(t, err == nil)
+	video_collection_destroy(&c, heap)
+	m, m_err := fetch_metadata(&client, {urls = URLS[:]}, heap)
+	testing.expect(t, m_err == nil)
+	video_collection_destroy(&m, heap)
+	files, f_err := download_files(&client, {urls = URLS[:], download_path = "/dl"}, heap)
+	testing.expect(t, f_err == nil)
+	download_result_destroy(&files, heap)
+
+	// Without any result the error owns a copy of stderr.
+	s.paths = nil
+	s.info_lines = nil
+	_, bad := download(&client, {urls = URLS[:], download_path = "/dl"}, heap)
+	testing.expect(t, bad != nil)
+	error_destroy(&bad, heap)
+	_, bad_version := version(&client, heap)
+	testing.expect(t, bad_version != nil)
+	error_destroy(&bad_version, heap)
 }

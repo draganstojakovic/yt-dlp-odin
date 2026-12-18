@@ -68,7 +68,6 @@ test_extractor_large_list :: proc(t: ^testing.T) {
 	testing.expect_value(t, len(list), 5000)
 }
 
-@(private = "file")
 SUBS_BOTH :: `[info] Available automatic captions for synth123:
 Language Name              Formats
 de       German            vtt, srt, ttml

@@ -1,5 +1,6 @@
 package ytdlp
 
+import "base:runtime"
 import "core:fmt"
 import "core:strings"
 import "core:testing"
@@ -353,4 +354,25 @@ test_destroy_is_safe_on_zero_values :: proc(t: ^testing.T) {
 	f: Format
 	format_destroy(&f)
 	extractors_destroy(nil)
+}
+
+@(test)
+test_parse_with_explicit_heap_allocator :: proc(t: ^testing.T) {
+	// Goes straight to the heap, so a sanitizer sees every allocation.
+	heap := runtime.heap_allocator()
+	for input in ([?]string {SINGLE_VIDEO, PLAYLIST}) {
+		c, err := parse_metadata(transmute([]byte)input, heap)
+		testing.expect(t, err == nil)
+		testing.expect(t, len(c.videos) > 0)
+		video_collection_destroy(&c, heap)
+	}
+	bad, bad_err := parse_metadata(transmute([]byte)string(`{"id": "x", "formats": [{"format_id": `), heap)
+	testing.expect(t, bad_err != nil)
+	video_collection_destroy(&bad, heap)
+	e, e_ok := parse_progress_line(`{"status":"downloading","filename":"a"}`, heap)
+	testing.expect(t, e_ok)
+	progress_event_destroy(&e, heap)
+	s, s_err := parse_subtitle_list(SUBS_BOTH, heap)
+	testing.expect(t, s_err == nil)
+	subtitles_destroy(&s, heap)
 }

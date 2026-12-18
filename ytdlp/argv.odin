@@ -316,7 +316,10 @@ fill_download_argv :: proc(argv: ^[dynamic]string, client: Client, opts: Options
 		argv_add(argv, escaped) or_return
 	}
 	if len(opts.download_path) > 0 {
-		argv_add_opt(argv, "--paths", opts.download_path) or_return
+		// `home:` stops a path such as "temp:x" from being read as a type prefix.
+		home := strings.concatenate({"home:", opts.download_path}, argv.allocator) or_return
+		defer delete(home, argv.allocator)
+		argv_add_opt(argv, "--paths", home) or_return
 	}
 	if len(opts.output_template) > 0 {
 		argv_add_opt(argv, "--output", opts.output_template) or_return

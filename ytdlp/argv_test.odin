@@ -1,5 +1,6 @@
 package ytdlp
 
+import "base:runtime"
 import "core:slice"
 import "core:testing"
 
@@ -113,7 +114,7 @@ test_values_are_joined_with_equals :: proc(t: ^testing.T) {
 	argv, err := build_download_argv(Client {}, opts, {})
 	defer argv_destroy(argv)
 	testing.expect(t, err == nil)
-	testing.expect(t, has(argv, "--paths=-weird dir"))
+	testing.expect(t, has(argv, "--paths=home:-weird dir"))
 	testing.expect(t, has(argv, "--output=-o %(title)s.%(ext)s"))
 	testing.expect(t, has(argv, "--format=-f best"))
 	testing.expect(t, has(argv, "--user-agent=-agent"))
@@ -356,7 +357,7 @@ test_unicode_and_windows_paths :: proc(t: ^testing.T) {
 	argv, err := build_download_argv(Client {}, {urls = urls[:], download_path = `D:\Videos\Mjuzik čšž`}, files)
 	defer argv_destroy(argv)
 	testing.expect(t, err == nil)
-	testing.expect(t, has(argv, `--paths=D:\Videos\Mjuzik čšž`))
+	testing.expect(t, has(argv, `--paths=home:D:\Videos\Mjuzik čšž`))
 	i := index_of(argv, "--print-to-file")
 	testing.expect_value(t, argv[i + 2], `C:\Temp\ytdlp\päths 日本.txt`)
 }
@@ -379,4 +380,21 @@ test_argv_build_does_not_leak_on_allocation_failure :: proc(t: ^testing.T) {
 		argv_destroy(argv)
 		testing.expect_value(t, state.live, 0)
 	}
+}
+
+@(test)
+test_argv_with_explicit_heap_allocator :: proc(t: ^testing.T) {
+	heap := runtime.heap_allocator()
+	urls := [?]string {"https://example.com/v"}
+	files := Download_Files {paths = "/tmp/a%b.txt", info = "/tmp/i.jsonl"}
+	opts := Options {urls = urls[:], download_path = "out", write_sub = true, sub_langs = {"en", "de"}, extract_audio = true, audio_format = "mp3"}
+	argv, err := build_download_argv(Client {}, opts, files, heap)
+	testing.expect(t, err == nil)
+	argv_destroy(argv)
+	meta, err2 := build_metadata_argv(Client {}, opts, true, heap)
+	testing.expect(t, err2 == nil)
+	argv_destroy(meta)
+	cmd, err3 := build_command(Client {bin_path = "/x/yt-dlp"}, {"--version"}, false, heap)
+	testing.expect(t, err3 == nil)
+	argv_destroy(cmd)
 }

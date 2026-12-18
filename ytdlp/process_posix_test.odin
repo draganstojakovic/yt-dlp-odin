@@ -1,6 +1,7 @@
 #+build linux, darwin, freebsd, openbsd, netbsd
 package ytdlp
 
+import "base:runtime"
 import "core:fmt"
 import "core:os"
 import "core:slice"
@@ -275,4 +276,24 @@ test_fake_executable_through_path_lookup :: proc(t: ^testing.T) {
 	defer delete(path)
 	testing.expect(t, found)
 	testing.expect(t, strings.has_suffix(path, "/sh"))
+}
+
+@(test)
+test_run_with_explicit_heap_allocator :: proc(t: ^testing.T) {
+	heap := runtime.heap_allocator()
+	l: Lines
+	defer lines_destroy(&l)
+	argv := [?]string {tool("seq"), "1", "50000"}
+	result, err := process_run(nil, Run_Spec {argv = argv[:], capture_stdout = true, on_line = on_line, on_line_data = &l}, heap)
+	testing.expect(t, err == nil)
+	testing.expect_value(t, len(l.items), 50000)
+	run_result_destroy(&result, heap)
+
+	// The failure paths free their buffers as well.
+	slow := [?]string {tool("sleep"), "30"}
+	_, err2 := process_run(nil, Run_Spec {argv = slow[:], timeout = 100 * time.Millisecond}, heap)
+	testing.expect(t, err2 != nil)
+	small := [?]string {tool("seq"), "1", "100000"}
+	_, err3 := process_run(nil, Run_Spec {argv = small[:], capture_stdout = true, max_capture = 100}, heap)
+	testing.expect(t, err3 != nil)
 }
