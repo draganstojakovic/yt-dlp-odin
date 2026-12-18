@@ -269,7 +269,8 @@ Progress goes to the console as JSON lines. Final file paths are appended to
 `files.info` is set, a JSON object per video is appended to it as well.
 Both files must already exist. `yt-dlp` only appends to them.
 
-`files` is ignored when `opts.skip_download` is set.
+With `opts.skip_download` set there are no final files, so `files.paths` is
+ignored and the info objects are written as soon as they are complete.
 */
 @(require_results)
 build_download_argv :: proc(client: Client, opts: Options, files: Download_Files, allocator := context.allocator) -> (argv: [dynamic]string, err: Error) {
@@ -287,7 +288,7 @@ fill_download_argv :: proc(argv: ^[dynamic]string, client: Client, opts: Options
 	if !opts.skip_download && len(files.paths) > 0 {
 		validate_path("paths_file", files.paths) or_return
 	}
-	if !opts.skip_download && len(files.info) > 0 {
+	if len(files.info) > 0 {
 		validate_path("info_file", files.info) or_return
 	}
 	argv_add_common(argv, client) or_return
@@ -297,21 +298,22 @@ fill_download_argv :: proc(argv: ^[dynamic]string, client: Client, opts: Options
 	argv_add_opt(argv, "--progress-template", PROGRESS_TEMPLATE_DOWNLOAD) or_return
 	argv_add_opt(argv, "--progress-template", PROGRESS_TEMPLATE_POSTPROCESS) or_return
 
-	if !opts.skip_download {
-		if len(files.paths) > 0 {
-			escaped := escape_template_percent(files.paths, argv.allocator) or_return
-			defer delete(escaped, argv.allocator)
-			argv_add(argv, "--print-to-file") or_return
-			argv_add(argv, "after_move:filepath") or_return
-			argv_add(argv, escaped) or_return
-		}
-		if len(files.info) > 0 {
-			escaped := escape_template_percent(files.info, argv.allocator) or_return
-			defer delete(escaped, argv.allocator)
-			argv_add(argv, "--print-to-file") or_return
-			argv_add(argv, "after_move:%()j") or_return
-			argv_add(argv, escaped) or_return
-		}
+	if !opts.skip_download && len(files.paths) > 0 {
+		escaped := escape_template_percent(files.paths, argv.allocator) or_return
+		defer delete(escaped, argv.allocator)
+		argv_add(argv, "--print-to-file") or_return
+		argv_add(argv, "after_move:filepath") or_return
+		argv_add(argv, escaped) or_return
+	}
+	if len(files.info) > 0 {
+		// Without a download there is no `after_move`, so ask for the info
+		// dictionary as soon as it is complete.
+		when_stage := "video:%()j" if opts.skip_download else "after_move:%()j"
+		escaped := escape_template_percent(files.info, argv.allocator) or_return
+		defer delete(escaped, argv.allocator)
+		argv_add(argv, "--print-to-file") or_return
+		argv_add(argv, when_stage) or_return
+		argv_add(argv, escaped) or_return
 	}
 	if len(opts.download_path) > 0 {
 		argv_add_opt(argv, "--paths", opts.download_path) or_return

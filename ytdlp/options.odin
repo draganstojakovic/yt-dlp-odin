@@ -133,11 +133,3 @@ Client :: struct {
 	// Pass `--no-plugin-dirs`. Needs a recent `yt-dlp`.
 	disable_plugins:     bool,
 }
-
-/*
-Returns a client with safe defaults: look up `yt-dlp` in `PATH`, no timeout.
-*/
-@(require_results)
-client_init :: proc() -> Client {
-	return Client{}
-}

@@ -175,13 +175,15 @@ test_print_to_file_escapes_percent :: proc(t: ^testing.T) {
 }
 
 @(test)
-test_skip_download_omits_file_capture :: proc(t: ^testing.T) {
+test_skip_download_omits_path_capture :: proc(t: ^testing.T) {
 	urls := [?]string {"https://example.com/v"}
-	files := Download_Files {paths = "/tmp/p.txt"}
+	files := Download_Files {paths = "/tmp/p.txt", info = "/tmp/i.jsonl"}
 	argv, err := build_download_argv(Client {}, {urls = urls[:], skip_download = true, write_info_json = true}, files)
 	defer argv_destroy(argv)
 	testing.expect(t, err == nil)
-	testing.expect(t, !has(argv, "--print-to-file"))
+	testing.expect(t, !has(argv, "after_move:filepath"))
+	testing.expect(t, !has(argv, "/tmp/p.txt"))
+	testing.expect(t, has(argv, "video:%()j"))
 	testing.expect(t, has(argv, "--skip-download"))
 	testing.expect(t, has(argv, "--write-info-json"))
 }
