@@ -45,11 +45,11 @@ Download the `.tar.gz` (Linux and macOS) or the `.zip` (Windows) from the
 releases page and unpack it. Both contain one folder, `odin-ytdlp-<tag>/`.
 
 ```sh
-tar xzf odin-ytdlp-v0.1.0.tar.gz
+tar xzf odin-ytdlp-v0.1.1.tar.gz
 ```
 
 ```sh
-odin build my_app -collection:lib=odin-ytdlp-v0.1.0
+odin build my_app -collection:lib=odin-ytdlp-v0.1.1
 ```
 
 In your code:

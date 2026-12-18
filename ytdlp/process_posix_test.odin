@@ -121,16 +121,36 @@ test_run_large_stderr_does_not_deadlock :: proc(t: ^testing.T) {
 
 @(test)
 test_run_both_streams_large :: proc(t: ^testing.T) {
-	argv := make([dynamic]string, context.temp_allocator)
-	append(&argv, tool("ls"), "-R", "/usr")
-	for i in 0 ..< 3000 {
-		append(&argv, fmt.tprintf("/definitely/not/here/%05d", i))
+	// A fixed workload that writes well over a pipe buffer to both streams,
+	// interleaved. It must not depend on what the host file system contains.
+	dir, dir_err := os.make_directory_temp("", "ytdlp-test-*", context.allocator)
+	testing.expect(t, dir_err == nil)
+	if dir_err != nil {
+		return
 	}
-	result, err := process_run(nil, Run_Spec {argv = argv[:], capture_stdout = true, timeout = 60 * time.Second}, context.allocator)
+	defer delete(dir)
+	defer os.remove_all(dir)
+
+	script := "#!/bin/sh\ni=0\nwhile [ $i -lt 4000 ]; do\n" +
+		"printf 'out %05d 0123456789012345678901234567890123456789\\n' $i\n" +
+		"printf 'err %05d 0123456789012345678901234567890123456789\\n' $i >&2\n" +
+		"i=$((i+1))\ndone\n"
+	path, ok := write_fake(dir, script)
+	defer delete(path)
+	testing.expect(t, ok)
+	if !ok {
+		return
+	}
+
+	argv := [?]string {path}
+	result, err := process_run(nil, Run_Spec {argv = argv[:], capture_stdout = true, timeout = 30 * time.Second}, context.allocator)
 	defer run_result_destroy(&result)
 	testing.expect(t, err == nil)
+	testing.expect_value(t, result.exit_code, 0)
 	testing.expect(t, len(result.stdout) > 65536)
 	testing.expect(t, len(result.stderr) > 65536)
+	testing.expect(t, strings.has_suffix(string(result.stdout), "out 03999 0123456789012345678901234567890123456789\n"))
+	testing.expect(t, strings.has_suffix(string(result.stderr), "err 03999 0123456789012345678901234567890123456789\n"))
 }
 
 @(test)
