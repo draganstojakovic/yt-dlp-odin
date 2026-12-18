@@ -1,0 +1,30 @@
+# Build outputs
+*.exe
+*.o
+*.obj
+*.a
+*.so
+*.dll
+*.dylib
+*.pdb
+*.bin
+*.out
+/build/
+/dist/
+example_app/example_app
+ytdlp/ytdlp
+ytdlp.test
+*.test
+
+# Temporary files
+*.tmp
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# Editors and IDEs
+.vscode/
+.idea/
+*.sublime-workspace
